@@ -3,6 +3,7 @@ package mobi
 import (
 	"fmt"
 	"io"
+	"unicode/utf8"
 
 	"golang.org/x/text/encoding/charmap"
 )
@@ -123,17 +124,29 @@ func Open(r io.Reader) (*Book, error) {
 	}
 
 	// 7. Handle text encoding.
-	// Encoding 0 is unspecified; older MOBI files are typically CP1252.
 	html := ""
-	if mobiH.TextEncoding == 1252 || mobiH.TextEncoding == 0 {
+	switch {
+	case mobiH.TextEncoding == 1252:
 		decoded, err := charmap.Windows1252.NewDecoder().Bytes(textBuf)
 		if err != nil {
-			// Fallback: use raw bytes as-is.
 			html = string(textBuf)
 		} else {
 			html = string(decoded)
 		}
-	} else {
+	case mobiH.TextEncoding == 0:
+		// Encoding unspecified. Check if content is valid UTF-8 first;
+		// older MOBI files with encoding=0 are often CP1252.
+		if utf8.Valid(textBuf) {
+			html = string(textBuf)
+		} else {
+			decoded, err := charmap.Windows1252.NewDecoder().Bytes(textBuf)
+			if err != nil {
+				html = string(textBuf)
+			} else {
+				html = string(decoded)
+			}
+		}
+	default:
 		html = string(textBuf)
 	}
 

@@ -21,6 +21,7 @@ type MOBIHeader struct {
 	FullNameLength       uint32
 	EXTHFlags            uint32
 	DRMOffset            uint32
+	DRMCount             uint32
 	ExtraRecordDataFlags uint32
 	HasExtraFlags        bool // true if the header is long enough to contain ExtraRecordDataFlags
 }
@@ -71,7 +72,10 @@ func parseMOBIHeader(rec0 []byte) (MOBIHeader, error) {
 	if end > 132 {
 		h.EXTHFlags = binary.BigEndian.Uint32(rec0[128:132])
 	}
-	if end > 172 {
+	if end > 176 {
+		h.DRMOffset = binary.BigEndian.Uint32(rec0[168:172])
+		h.DRMCount = binary.BigEndian.Uint32(rec0[172:176])
+	} else if end > 172 {
 		h.DRMOffset = binary.BigEndian.Uint32(rec0[168:172])
 	} else {
 		h.DRMOffset = 0xFFFFFFFF // assume no DRM if header too short
@@ -82,7 +86,8 @@ func parseMOBIHeader(rec0 []byte) (MOBIHeader, error) {
 	}
 
 	// Check DRM. 0xFFFFFFFF and 0 both mean "no DRM".
-	if h.DRMOffset != 0xFFFFFFFF && h.DRMOffset != 0 {
+	// Also check DRMCount — some tools leave garbage in DRMOffset.
+	if h.DRMOffset != 0xFFFFFFFF && h.DRMOffset != 0 && h.DRMCount > 0 {
 		return MOBIHeader{}, ErrDRM
 	}
 

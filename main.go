@@ -79,11 +79,17 @@ func main() {
 	fmt.Fprintf(os.Stderr, "Wrote %s\n", outPath)
 }
 
+var mobiBlockquoteOpen = regexp.MustCompile(`<blockquote[^>]*>`)
+
 func convertHTMLToMarkdown(html string) (string, error) {
 	// Pre-process: convert MOBI page breaks to <hr>.
 	html = strings.ReplaceAll(html, "<mbp:pagebreak></mbp:pagebreak>", "<hr>")
 	html = strings.ReplaceAll(html, "<mbp:pagebreak/>", "<hr>")
 	html = strings.ReplaceAll(html, "<mbp:pagebreak />", "<hr>")
+	// MOBI uses <blockquote> for layout indentation, not semantic quoting.
+	// Replace with <div> to avoid spurious Markdown blockquote markers.
+	html = mobiBlockquoteOpen.ReplaceAllString(html, "<div>")
+	html = strings.ReplaceAll(html, "</blockquote>", "</div>")
 
 	md, err := htmltomarkdown.ConvertString(html)
 	if err != nil {
@@ -97,11 +103,14 @@ func convertHTMLToMarkdown(html string) (string, error) {
 var (
 	multipleBlankLines = regexp.MustCompile(`\n{4,}`)
 	emptyLinks         = regexp.MustCompile(`\[([^\]]*)\]\(\)`)
+	standaloneBreaks   = regexp.MustCompile(`(?m)^\\\s*$`)
 )
 
 func postProcess(md string) string {
 	// Convert empty-href links to plain text (includes bare []() anchors).
 	md = emptyLinks.ReplaceAllString(md, "$1")
+	// Replace standalone "\" lines (from <br> tags between paragraphs) with blank lines.
+	md = standaloneBreaks.ReplaceAllString(md, "")
 	// Collapse 4+ newlines (3+ blank lines) into 2 blank lines.
 	md = multipleBlankLines.ReplaceAllString(md, "\n\n\n")
 	// Trim trailing whitespace from each line.
